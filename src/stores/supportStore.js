@@ -119,6 +119,22 @@ export const useSupportStore = create((set, get) => ({
     });
   },
 
+  applyTicketUnread: (ticketId, by, messageIds = []) => {
+    set((s) => {
+      const list = s.messagesByTicket[ticketId];
+      if (!list) return s;
+      const idSet = new Set((messageIds || []).map(String));
+      const updated = list.map((m) => {
+        if (!idSet.has(String(m._id))) return m;
+        if (by === 'staff' && m.senderRole === 'customer') return { ...m, readByStaffAt: null };
+        if (by === 'customer' && m.senderRole === 'staff') return { ...m, readByCustomerAt: null };
+        return m;
+      });
+      return { messagesByTicket: { ...s.messagesByTicket, [ticketId]: updated } };
+    });
+    get().refreshUnreadCount();
+  },
+
   setCustomerOnline: (ticketId, online) => set((s) => ({
     customerOnlineByTicket: { ...s.customerOnlineByTicket, [ticketId]: online }
   })),

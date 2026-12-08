@@ -1,12 +1,13 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import {
-  Plus, Search, Edit2, Trash2, Pin, Globe, EyeOff, Eye, Tag, Hash
+  Plus, Search, Edit2, Trash2, Pin, Globe, EyeOff, Eye, Tag, Hash, MessageSquare
 } from 'lucide-react';
 import { getBlogPosts, deleteBlogPost } from '../api/blog';
 import { getBlogTags } from '../api/blogTags';
 import { useAuthStore } from '../stores/authStore';
 import BlogEditor from '../components/BlogEditor/BlogEditor';
 import BlogTagManagerModal from '../components/BlogEditor/BlogTagManagerModal';
+import BlogCommentsModal from '../components/BlogEditor/BlogCommentsModal';
 import { useConfirm } from '../components/ConfirmDialog';
 import toast from 'react-hot-toast';
 
@@ -26,6 +27,7 @@ const Blog = () => {
   const [tagFilter, setTagFilter] = useState('');
   const [tags, setTags] = useState([]);
   const [tagModalOpen, setTagModalOpen] = useState(false);
+  const [commentsModalPost, setCommentsModalPost] = useState(null);
 
   // null = list view; otherwise { postId, lang } of the article being edited/created
   const [editorTarget, setEditorTarget] = useState(undefined);
@@ -93,7 +95,7 @@ const Blog = () => {
         <div>
           <h1 style={{ fontSize: '1.875rem', fontWeight: '700', color: 'var(--text-main)' }}>Блог</h1>
           <p style={{ color: 'var(--text-dim)', marginTop: '0.25rem' }}>
-            Статьи блога — публикуются отдельной записью на каждый язык (⚠️ доступен в паблике только по ссылке с <code>?param=testing</code>, пока тестируется)
+            Статьи блога — публикуются отдельной записью на каждый язык. Блог публичный: <code>/ru/blog</code>, <code>/en/blog</code>.
           </p>
         </div>
         {canManage && (
@@ -144,14 +146,15 @@ const Blog = () => {
               <th style={{ padding: '1rem 1.5rem', fontSize: '0.75rem', fontWeight: '600', color: '#6b7280', textTransform: 'uppercase' }}>Публикация</th>
               <th style={{ padding: '1rem 1.5rem', fontSize: '0.75rem', fontWeight: '600', color: '#6b7280', textTransform: 'uppercase' }}>Просмотры</th>
               <th style={{ padding: '1rem 1.5rem', fontSize: '0.75rem', fontWeight: '600', color: '#6b7280', textTransform: 'uppercase' }}>Реакции</th>
+              <th style={{ padding: '1rem 1.5rem', fontSize: '0.75rem', fontWeight: '600', color: '#6b7280', textTransform: 'uppercase' }}>Комментарии</th>
               <th style={{ width: '110px', padding: '1rem 1.5rem', textAlign: 'right' }}>Действия</th>
             </tr>
           </thead>
           <tbody>
             {loading ? (
-              <tr><td colSpan="8" style={{ padding: '3rem', textAlign: 'center', color: 'var(--text-dim)' }}>Загрузка...</td></tr>
+              <tr><td colSpan="9" style={{ padding: '3rem', textAlign: 'center', color: 'var(--text-dim)' }}>Загрузка...</td></tr>
             ) : posts.length === 0 ? (
-              <tr><td colSpan="8" style={{ padding: '3rem', textAlign: 'center', color: 'var(--text-dim)' }}>Постов пока нет</td></tr>
+              <tr><td colSpan="9" style={{ padding: '3rem', textAlign: 'center', color: 'var(--text-dim)' }}>Постов пока нет</td></tr>
             ) : posts.map((p) => {
               const langsPresent = new Set([p.lang, ...(p.translations || []).map((t) => t.lang)]);
               const reactionEntries = Object.entries(p.reactions || {}).filter(([, v]) => v > 0);
@@ -216,6 +219,15 @@ const Blog = () => {
                       <span key={k} style={{ marginRight: '0.5rem', whiteSpace: 'nowrap' }}>{REACTION_EMOJI[k] || k} {v}</span>
                     ))}
                   </td>
+                  <td style={{ padding: '1rem 1.5rem' }}>
+                    <button
+                      onClick={() => setCommentsModalPost(p)}
+                      title="Посмотреть комментарии"
+                      style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem', padding: '0.3rem 0.65rem', borderRadius: '8px', backgroundColor: p.commentsCount > 0 ? '#eff6ff' : '#f9fafb', color: p.commentsCount > 0 ? '#2563eb' : '#9ca3af', border: 'none', cursor: 'pointer', fontSize: '0.8125rem', fontWeight: '600' }}
+                    >
+                      <MessageSquare size={13} /> {p.commentsCount || 0}
+                    </button>
+                  </td>
                   <td style={{ padding: '1rem 1.5rem', textAlign: 'right' }}>
                     {canManage && (
                       <div style={{ display: 'flex', gap: '0.4rem', justifyContent: 'flex-end' }}>
@@ -255,6 +267,15 @@ const Blog = () => {
 
       {tagModalOpen && (
         <BlogTagManagerModal onClose={() => setTagModalOpen(false)} onChange={setTags} />
+      )}
+
+      {commentsModalPost && (
+        <BlogCommentsModal
+          postId={commentsModalPost._id}
+          postTitle={commentsModalPost.title}
+          onClose={() => setCommentsModalPost(null)}
+          onCountChange={(delta) => setPosts((list) => list.map((p) => p._id === commentsModalPost._id ? { ...p, commentsCount: Math.max(0, (p.commentsCount || 0) + delta) } : p))}
+        />
       )}
     </div>
   );

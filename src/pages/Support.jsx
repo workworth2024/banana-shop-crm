@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, useMemo } from 'react';
 import { useSearchParams, useNavigate } from 'react-router-dom';
-import { Search, Send, Paperclip, CheckCheck, Check, Lock, RefreshCw, MessageSquare, UserPlus, Image as ImageIcon, ArrowLeft, UserSquare2 } from 'lucide-react';
+import { Search, Send, Paperclip, CheckCheck, Check, Lock, RefreshCw, MessageSquare, UserPlus, Image as ImageIcon, ArrowLeft, UserSquare2, MailWarning } from 'lucide-react';
 import { useSupportStore } from '../stores/supportStore';
 import { useSupportSocket, supportEmit } from '../hooks/useSupportSocket';
 import supportApi from '../api/support';
@@ -202,6 +202,21 @@ const Support = () => {
     } catch (e) { toast.error(e.message || 'Failed'); }
   };
 
+  const handleMarkUnread = async () => {
+    if (!active) return;
+    const tid = active._id;
+    // Close active pane first so auto-read effect does not immediately re-read the ticket
+    setActive(null);
+    try {
+      const res = await supportApi.markUnread(tid);
+      if (res.ticket) upsertTicket(res.ticket);
+      useSupportStore.getState().applyTicketUnread(String(tid), 'staff', res.messageIds || []);
+      toast.success(`Помечено непрочитанным (${res.unreadCount || 1})`);
+    } catch (e) {
+      toast.error(e.message || 'Не удалось пометить непрочитанным');
+    }
+  };
+
   const handleTextChange = (e) => {
     setText(e.target.value);
     if (active) {
@@ -355,6 +370,13 @@ const Support = () => {
                 </div>
               </div>
               <div className={styles.mainActions}>
+                <button
+                  onClick={handleMarkUnread}
+                  className={styles.actionBtn}
+                  title="Откатить прочтение новых сообщений клиента после вашего последнего ответа"
+                >
+                  <MailWarning size={13} /> Непрочитано
+                </button>
                 {active.customerId?._id && (
                   <button
                     onClick={() => navigate(`/clients?openClient=${active.customerId._id}`)}

@@ -34,9 +34,9 @@ import {
   Send,
   Handshake,
   Bell,
-  Newspaper
+  Newspaper,
+  Search
 } from 'lucide-react';
-import { useTestingMode, withTestingParam } from '../utils/testingMode';
 
 const SidebarItem = ({ to, icon: Icon, label, end }) => (
   <NavLink
@@ -258,7 +258,6 @@ const Sidebar = ({ mobileOpen = false, onMobileClose = () => {} }) => {
   const whitePagesUnread = categoryCounts.white_page_order || 0;
   const purchasesUnread = ordersUnread + replacementsUnread + preordersUnread + serviceOrdersUnread + whitePagesUnread;
   const location = useLocation();
-  const testingMode = useTestingMode();
 
   React.useEffect(() => {
     if (mobileOpen) onMobileClose();
@@ -316,13 +315,16 @@ const Sidebar = ({ mobileOpen = false, onMobileClose = () => {} }) => {
         <SidebarItem to="/transactions" icon={ArrowLeftRight} label="Транзакции" />
         <SidebarItem to="/balance-history" icon={Wallet} label="История баланса" />
 
+        <SectionLabel label="SEO" />
+        <SidebarItem to="/seo" icon={Search} label="SEO" />
+
         <SectionLabel label="Маркетинг" />
         <SidebarItem to="/promo-codes" icon={Tag} label="Промокоды" />
         <SidebarItem to="/segments" icon={PieChart} label="Сегменты" />
         <SidebarItem to="/broadcasts" icon={Send} label="Рассылки" />
         <SidebarItem to="/partners" icon={Handshake} label="Партнёры" />
         <SidebarItem to="/product-subscriptions" icon={Bell} label="Подписки" />
-        {testingMode && <SidebarItem to={withTestingParam('/blog')} icon={Newspaper} label="Блог" />}
+        <SidebarItem to="/blog" icon={Newspaper} label="Блог" />
 
         <SectionLabel label="Каталог" />
         <SidebarItem to="/products" icon={Package} label="Товары" />

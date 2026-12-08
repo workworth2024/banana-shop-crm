@@ -10,6 +10,13 @@ import { useConfirm } from '../components/ConfirmDialog';
 
 const TYPE_LABELS = { balance: 'Баланс', discount: 'Скидка' };
 const SCOPE_LABELS = { any: 'Любой продукт', google_ads: 'Google Ads', youtube: 'YouTube', service: 'Услуга', white_pages: 'White Pages' };
+const FIRST_PURCHASE_HINTS = {
+  any: 'Проверка по всем категориям сразу: применится только если клиент вообще ещё ничего не покупал на сайте (ни Google Ads, ни YouTube, ни услуги, ни White Pages).',
+  google_ads: 'Применится, только если клиент ещё ни разу не покупал товары Google Ads (другие покупки — услуги, White Pages и т.д. — не учитываются).',
+  youtube: 'Применится, только если клиент ещё ни разу не покупал товары YouTube.',
+  service: 'Применится, только если клиент ещё ни разу не заказывал услуги.',
+  white_pages: 'Применится, только если клиент ещё ни разу не заказывал White Pages.'
+};
 
 const SITE_URL = (import.meta.env.VITE_API_URL || 'https://banana-traff-shop.com').replace(/\/api\/v3\/?$/, '');
 const promoLink = (code) => `${SITE_URL}/?promo=${encodeURIComponent(code)}`;
@@ -36,6 +43,7 @@ const emptyForm = {
   code: '',
   type: 'discount',
   scope: 'any',
+  firstPurchaseOnly: false,
   discountType: 'fixed',
   amount: '',
   maxDiscountAmount: '',
@@ -57,6 +65,31 @@ function summarizeAmount(promo) {
   if (promo.type === 'balance') return `+$${promo.amount}`;
   if (promo.discountType === 'percent') return `-${promo.amount}%${promo.maxDiscountAmount ? ` (до $${promo.maxDiscountAmount})` : ''}`;
   return `-$${promo.amount}`;
+}
+
+function ToggleSwitch({ checked, onChange, label, hint }) {
+  return (
+    <label style={{ display: 'flex', alignItems: 'flex-start', gap: '0.75rem', cursor: 'pointer' }}>
+      <span
+        role="switch"
+        aria-checked={checked}
+        onClick={() => onChange(!checked)}
+        style={{
+          flexShrink: 0, marginTop: '0.1rem', width: '38px', height: '22px', borderRadius: '999px',
+          background: checked ? 'var(--primary)' : '#d1d5db', position: 'relative', transition: 'background 0.15s'
+        }}
+      >
+        <span style={{
+          position: 'absolute', top: '2px', left: checked ? '18px' : '2px', width: '18px', height: '18px',
+          borderRadius: '50%', background: 'white', boxShadow: '0 1px 3px rgba(0,0,0,0.3)', transition: 'left 0.15s'
+        }} />
+      </span>
+      <span>
+        <span style={{ display: 'block', fontSize: '0.875rem', fontWeight: '600' }}>{label}</span>
+        {hint && <span style={{ display: 'block', fontSize: '0.78rem', color: '#6b7280', marginTop: '0.15rem' }}>{hint}</span>}
+      </span>
+    </label>
+  );
 }
 
 function CustomerMultiSelect({ selected, onChange }) {
@@ -137,6 +170,7 @@ function PromoCodeModal({ promo, onClose, onSaved }) {
     code: promo.code,
     type: promo.type,
     scope: promo.scope,
+    firstPurchaseOnly: !!promo.firstPurchaseOnly,
     discountType: promo.discountType,
     amount: String(promo.amount),
     maxDiscountAmount: promo.maxDiscountAmount != null ? String(promo.maxDiscountAmount) : '',
@@ -171,6 +205,7 @@ function PromoCodeModal({ promo, onClose, onSaved }) {
     };
     if (form.type === 'discount') {
       payload.scope = form.scope;
+      payload.firstPurchaseOnly = form.firstPurchaseOnly;
       payload.discountType = form.discountType;
       payload.maxDiscountAmount = form.discountType === 'percent' && form.maxDiscountAmount ? Number(form.maxDiscountAmount) : null;
     }
@@ -248,6 +283,16 @@ function PromoCodeModal({ promo, onClose, onSaved }) {
                   <option value="white_pages">White Pages (генератор)</option>
                 </select>
               </div>
+
+              <div style={{ padding: '0.85rem', borderRadius: '10px', border: '1.5px solid #e5e7eb', background: '#f9fafb' }}>
+                <ToggleSwitch
+                  checked={form.firstPurchaseOnly}
+                  onChange={(v) => set('firstPurchaseOnly', v)}
+                  label="Только на первую покупку"
+                  hint={FIRST_PURCHASE_HINTS[form.scope]}
+                />
+              </div>
+
               <div style={{ display: 'grid', gridTemplateColumns: form.discountType === 'percent' ? '1fr 1fr 1fr' : '1fr 1fr', gap: '0.75rem' }}>
                 <div>
                   <label style={labelStyle}>Формат скидки</label>
@@ -526,6 +571,11 @@ const PromoCodes = () => {
                     <td style={tdStyle}>
                       <div style={{ fontWeight: 700, color: promo.type === 'balance' ? '#059669' : '#dc2626' }}>{summarizeAmount(promo)}</div>
                       {promo.type === 'discount' && <div style={{ fontSize: '0.72rem', color: '#6b7280' }}>{SCOPE_LABELS[promo.scope]}</div>}
+                      {promo.type === 'discount' && promo.firstPurchaseOnly && (
+                        <span style={{ display: 'inline-block', marginTop: '0.3rem', fontSize: '0.68rem', fontWeight: 700, padding: '0.1rem 0.45rem', borderRadius: '6px', background: '#eef2ff', color: '#4338ca' }}>
+                          Первая покупка
+                        </span>
+                      )}
                     </td>
                     <td style={tdStyle}>
                       {promo.audience === 'all' ? 'Все' : `${promo.allowedCustomerIds.length} польз.`}

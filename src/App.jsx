@@ -31,7 +31,7 @@ import Broadcasts from './pages/Broadcasts';
 import Partners from './pages/Partners';
 import ProductSubscriptions from './pages/ProductSubscriptions';
 import Blog from './pages/Blog';
-import TestingGate from './components/TestingGate';
+import Seo from './pages/Seo';
 
 function App() {
   return (
@@ -76,7 +76,8 @@ function App() {
           <Route path="segments" element={<Segments />} />
           <Route path="broadcasts" element={<Broadcasts />} />
           <Route path="partners" element={<Partners />} />
-          <Route path="blog" element={<TestingGate><Blog /></TestingGate>} />
+          <Route path="seo" element={<Seo />} />
+          <Route path="blog" element={<Blog />} />
           <Route path="product-subscriptions" element={<ProductSubscriptions />} />
           <Route path="health" element={<HealthServer />} />
           <Route path="notif-settings" element={<NotifSettings />} />

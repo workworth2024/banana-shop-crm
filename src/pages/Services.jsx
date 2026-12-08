@@ -11,6 +11,8 @@ import { getScenarios } from '../api/scenarios';
 import { useAuthStore } from '../stores/authStore';
 import { useConfirm } from '../components/ConfirmDialog';
 import { ImageUploadInput } from '../components/FileUploadInput';
+import SeoFieldsSection from '../components/SeoFields/SeoFieldsSection';
+import { emptySeo } from '../components/SeoFields/seoDefaults';
 import toast from 'react-hot-toast';
 import { resolveMediaUrl } from '../utils/mediaUrl';
 
@@ -37,6 +39,7 @@ const Services = () => {
   // Form states
   const [serviceForm, setServiceForm] = useState({});
   const [imageFile, setImageFile] = useState(null);
+  const [slugError, setSlugError] = useState('');
   const { confirm, ConfirmNode } = useConfirm();
 
   const [copiedId, setCopiedId] = useState(null);
@@ -175,13 +178,16 @@ const Services = () => {
         'necessary_data.en': service.necessary_data?.en || '',
         'implementation_period.ru': service.implementation_period?.ru || '',
         'implementation_period.en': service.implementation_period?.en || '',
-        scenarioId: service.scenarioId?._id || service.scenarioId || ''
+        scenarioId: service.scenarioId?._id || service.scenarioId || '',
+        slug: service.slug || '',
+        seo: service.seo || emptySeo()
       });
     } else {
       setEditingService(null);
-      setServiceForm({ 'title.ru': '', 'title.en': '', 'sub_title.ru': '', 'sub_title.en': '', 'desc.ru': '', 'desc.en': '', 'sub_desc.ru': '', 'sub_desc.en': '', price: 0, filter_id: '', link: '', 'necessary_data.ru': '', 'necessary_data.en': '', 'implementation_period.ru': '', 'implementation_period.en': '', scenarioId: '' });
+      setServiceForm({ 'title.ru': '', 'title.en': '', 'sub_title.ru': '', 'sub_title.en': '', 'desc.ru': '', 'desc.en': '', 'sub_desc.ru': '', 'sub_desc.en': '', price: 0, filter_id: '', link: '', 'necessary_data.ru': '', 'necessary_data.en': '', 'implementation_period.ru': '', 'implementation_period.en': '', scenarioId: '', slug: '', seo: emptySeo() });
     }
     setImageFile(null);
+    setSlugError('');
     setShowServiceModal(true);
   };
 
@@ -215,18 +221,25 @@ const Services = () => {
     const filterId = serviceForm.filter_id?._id || serviceForm.filter_id || '';
     formData.append('filter_id', filterId);
     formData.append('scenarioId', serviceForm.scenarioId || '');
+    formData.append('slug', serviceForm.slug || '');
+    formData.append('seo', JSON.stringify(serviceForm.seo || emptySeo()));
 
     if (imageFile) {
       formData.append('image', imageFile);
     }
 
+    setSlugError('');
     try {
       await saveService(formData, editingService?._id || null);
       toast.success(editingService ? 'Услуга успешно изменена' : 'Услуга успешно добавлена');
       setShowServiceModal(false);
       fetchServices();
     } catch (err) {
-      toast.error(err.message || 'Ошибка сохранения');
+      if (err.status === 409) {
+        setSlugError(err.message);
+      } else {
+        toast.error(err.message || 'Ошибка сохранения');
+      }
     }
   };
 
@@ -478,6 +491,16 @@ const Services = () => {
                 onChange={setImageFile}
                 currentImageUrl={editingService?.path_image}
                 label="Изображение"
+              />
+              <SeoFieldsSection
+                slug={serviceForm.slug}
+                onSlugChange={(v) => setServiceForm({ ...serviceForm, slug: v })}
+                titleRu={serviceForm['title.ru']}
+                titleEn={serviceForm['title.en']}
+                seo={serviceForm.seo}
+                onSeoChange={(seo) => setServiceForm({ ...serviceForm, seo })}
+                previewBase="banana-traff-shop.com/services/service"
+                slugError={slugError}
               />
               <div style={{ display: 'flex', gap: '1rem', marginTop: '1rem' }}>
                 <button type="button" onClick={() => setShowServiceModal(false)} style={{ flex: 1, backgroundColor: '#f3f4f6', color: '#4b5563' }}>Отмена</button>

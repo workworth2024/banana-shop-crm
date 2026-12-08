@@ -47,6 +47,7 @@ export function useSupportSocket() {
       store.refreshUnreadCount();
     };
     const onTicketRead = ({ ticketId, by, at }) => store.applyTicketRead(String(ticketId), by, at);
+    const onTicketUnread = ({ ticketId, by, messageIds }) => store.applyTicketUnread(String(ticketId), by, messageIds);
     const onTicketClosed = ({ ticketId }) => {
       const cur = useSupportStore.getState().tickets.find((t) => String(t._id) === String(ticketId));
       if (cur) store.upsertTicket({ ...cur, status: 'closed' });
@@ -62,6 +63,7 @@ export function useSupportSocket() {
     sharedSocket.on('ticket:updated', onTicketUpdated);
     sharedSocket.on('message:new', onMessageNew);
     sharedSocket.on('ticket:read', onTicketRead);
+    sharedSocket.on('ticket:unread', onTicketUnread);
     sharedSocket.on('ticket:closed', onTicketClosed);
     sharedSocket.on('presence', onPresence);
     sharedSocket.on('ticket:typing', onTyping);
@@ -71,6 +73,7 @@ export function useSupportSocket() {
       sharedSocket?.off('ticket:updated', onTicketUpdated);
       sharedSocket?.off('message:new', onMessageNew);
       sharedSocket?.off('ticket:read', onTicketRead);
+      sharedSocket?.off('ticket:unread', onTicketUnread);
       sharedSocket?.off('ticket:closed', onTicketClosed);
       sharedSocket?.off('presence', onPresence);
       sharedSocket?.off('ticket:typing', onTyping);

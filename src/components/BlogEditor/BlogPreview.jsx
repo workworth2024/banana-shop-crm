@@ -93,6 +93,20 @@ function BlogPreview({ title, excerpt, cover, coverFile, tags, authorName, html,
         }
         .blog-preview-content .blog-callout > *:first-child { margin-top: 0; }
         .blog-preview-content .blog-callout > *:last-child { margin-bottom: 0; }
+        .blog-preview-content table {
+          width: 100%; border-collapse: collapse; margin: 1.35em 0; font-size: 0.9rem;
+          border: 1px solid #e5e7eb; border-radius: 10px; overflow: hidden; display: block; overflow-x: auto;
+        }
+        .blog-preview-content thead, .blog-preview-content tbody { display: table; width: 100%; }
+        .blog-preview-content th, .blog-preview-content td {
+          border: 1px solid #e5e7eb; padding: 0.6rem 0.85rem; text-align: left; vertical-align: top;
+        }
+        .blog-preview-content th { background: #f8fafc; font-weight: 700; color: #111827; }
+        .blog-preview-content tr:nth-child(even) td { background: #fafafa; }
+        .blog-preview-content th p, .blog-preview-content td p { margin: 0; }
+        .blog-preview-content pre { background: #1f2937; color: #e5e7eb; padding: 1rem 1.2rem; border-radius: 10px; overflow-x: auto; margin: 1.25em 0; }
+        .blog-preview-content code { background: #f3f4f6; padding: 2px 5px; border-radius: 4px; font-family: monospace; font-size: 0.88em; }
+        .blog-preview-content pre code { background: none; padding: 0; color: inherit; }
       `}</style>
     </div>
   )

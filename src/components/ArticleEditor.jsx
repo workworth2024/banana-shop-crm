@@ -6,25 +6,27 @@ import Placeholder from '@tiptap/extension-placeholder'
 import TextAlign from '@tiptap/extension-text-align'
 import Underline from '@tiptap/extension-underline'
 import Highlight from '@tiptap/extension-highlight'
-import { X, Bold, Italic, UnderlineIcon, Strikethrough, Link as LinkIcon, Image as ImageIcon, AlignLeft, AlignCenter, AlignRight, Heading1, Heading2, Heading3, List, ListOrdered, Quote, Minus, Undo, Redo, Highlighter, Code2 } from 'lucide-react'
+import { X, Bold, Italic, UnderlineIcon, Strikethrough, Link as LinkIcon, Unlink as UnlinkIcon, Image as ImageIcon, AlignLeft, AlignCenter, AlignRight, AlignJustify, Heading1, Heading2, Heading3, List, ListOrdered, Quote, Minus, Undo, Redo, Highlighter, Code2, Table as TableIcon, FileUp } from 'lucide-react'
 import { useCallback, useRef, useState } from 'react'
+import toast from 'react-hot-toast'
 import api from '../api/client'
 import { resolveMediaUrl } from '../utils/mediaUrl'
+import { markdownToHtml } from '../utils/markdownImport'
 import RawHtmlBlock, { inlineRawHtmlBlocks } from './tiptap/RawHtmlBlock'
+import { createTableExtensions, createRichEditorProps, EDITOR_TABLE_CSS } from './tiptap/tablePasteHelper'
+import LinkModal from './tiptap/LinkModal'
+import { selectionHasLink, getSelectionLinkHref, removeEditorLink, applyEditorLink } from './tiptap/linkHelpers'
 
-const MenuBar = ({ editor, onInsertHtml, uploadImageEndpoint }) => {
+const MenuBar = ({ editor, onInsertHtml, onOpenLinkModal, uploadImageEndpoint }) => {
   const fileRef = useRef()
+  const mdFileRef = useRef()
 
   if (!editor) return null
 
-  const setLink = () => {
-    const url = window.prompt('Введите URL ссылки:')
-    if (url === null) return
-    if (url === '') {
-      editor.chain().focus().extendMarkToUrl().unsetLink().run()
-      return
-    }
-    editor.chain().focus().setLink({ href: url, target: '_blank' }).run()
+  const hasLink = selectionHasLink(editor)
+  const unsetLink = () => {
+    removeEditorLink(editor)
+    toast.success('Ссылка убрана с текста')
   }
 
   const addImage = async (e) => {
@@ -39,6 +41,29 @@ const MenuBar = ({ editor, onInsertHtml, uploadImageEndpoint }) => {
       alert('Ошибка загрузки изображения')
     }
     fileRef.current.value = ''
+  }
+
+  const importMarkdownFile = async (e) => {
+    const file = e.target.files?.[0]
+    if (!file) return
+    try {
+      const raw = await file.text()
+      const parsed = markdownToHtml(raw, { stripFirstH1: false })
+      if (!parsed.html) {
+        toast.error('Файл пуст или не удалось распознать текст')
+      } else {
+        const isEmpty = !editor.getText().trim()
+        if (isEmpty) {
+          editor.commands.setContent(parsed.html, true)
+        } else {
+          editor.chain().focus().insertContent(parsed.html).run()
+        }
+        toast.success(`Импортирован файл ${file.name}`)
+      }
+    } catch {
+      toast.error('Ошибка чтения .md файла')
+    }
+    if (mdFileRef.current) mdFileRef.current.value = ''
   }
 
   const btn = (action, active, title, children) => (
@@ -95,6 +120,7 @@ const MenuBar = ({ editor, onInsertHtml, uploadImageEndpoint }) => {
       {btn(() => editor.chain().focus().setTextAlign('left').run(), editor.isActive({ textAlign: 'left' }), 'По левому краю', <AlignLeft size={16} />)}
       {btn(() => editor.chain().focus().setTextAlign('center').run(), editor.isActive({ textAlign: 'center' }), 'По центру', <AlignCenter size={16} />)}
       {btn(() => editor.chain().focus().setTextAlign('right').run(), editor.isActive({ textAlign: 'right' }), 'По правому краю', <AlignRight size={16} />)}
+      {btn(() => editor.chain().focus().setTextAlign('justify').run(), editor.isActive({ textAlign: 'justify' }), 'По ширине', <AlignJustify size={16} />)}
 
       <div style={{ width: '1px', height: '24px', backgroundColor: '#d1d5db', margin: '0 4px' }} />
 
@@ -105,9 +131,45 @@ const MenuBar = ({ editor, onInsertHtml, uploadImageEndpoint }) => {
 
       <div style={{ width: '1px', height: '24px', backgroundColor: '#d1d5db', margin: '0 4px' }} />
 
-      {btn(setLink, editor.isActive('link'), 'Ссылка', <LinkIcon size={16} />)}
-      {btn(() => fileRef.current.click(), false, 'Вставить изображение', <ImageIcon size={16} />)}
+      {btn(onOpenLinkModal, hasLink, 'Вставить / изменить / удалить ссылку', <LinkIcon size={16} />)}
+      {hasLink && (
+        <button
+          type="button"
+          onClick={unsetLink}
+          title="Убрать ссылку с текста"
+          style={{ padding: '5px 9px', backgroundColor: '#fee2e2', color: '#dc2626', border: '1px solid #fecaca', borderRadius: '6px', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '4px', fontSize: '0.74rem', fontWeight: 700 }}
+        >
+          <UnlinkIcon size={14} /> Убрать ссылку
+        </button>
+      )}
+      <button
+        type="button"
+        onClick={() => fileRef.current?.click()}
+        title="Вставить изображение"
+        style={{ padding: '6px 8px', backgroundColor: 'transparent', color: '#374151', border: 'none', borderRadius: '6px', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', minWidth: '32px' }}
+      >
+        <ImageIcon size={16} />
+      </button>
       <input ref={fileRef} type="file" accept="image/*" style={{ display: 'none' }} onChange={addImage} />
+      {btn(() => editor.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run(), editor.isActive('table'), 'Вставить таблицу 3×3', <TableIcon size={16} />)}
+      {editor.isActive('table') && (
+        <>
+          {btn(() => editor.chain().focus().addRowAfter().run(), false, 'Добавить строку ниже', '+Стр')}
+          {btn(() => editor.chain().focus().deleteRow().run(), false, 'Удалить строку', '−Стр')}
+          {btn(() => editor.chain().focus().addColumnAfter().run(), false, 'Добавить столбец справа', '+Стб')}
+          {btn(() => editor.chain().focus().deleteColumn().run(), false, 'Удалить столбец', '−Стб')}
+          {btn(() => editor.chain().focus().deleteTable().run(), false, 'Удалить таблицу', '✕Табл')}
+        </>
+      )}
+      <button
+        type="button"
+        onClick={() => mdFileRef.current?.click()}
+        title="Импортировать из .md файла"
+        style={{ padding: '6px 8px', backgroundColor: 'transparent', color: '#374151', border: 'none', borderRadius: '6px', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '0.8rem', fontWeight: '600', minWidth: '32px' }}
+      >
+        <FileUp size={15} /><span style={{ marginLeft: 3, fontSize: '0.72rem' }}>.md</span>
+      </button>
+      <input ref={mdFileRef} type="file" accept=".md,.markdown,.txt,text/markdown,text/plain" style={{ display: 'none' }} onChange={importMarkdownFile} />
       {btn(onInsertHtml, editor.isActive('rawHtmlBlock'), 'Вставить свой HTML (кнопки, таблицы и т.д.)', <Code2 size={16} />)}
 
       <div style={{ width: '1px', height: '24px', backgroundColor: '#d1d5db', margin: '0 4px' }} />
@@ -121,6 +183,7 @@ const MenuBar = ({ editor, onInsertHtml, uploadImageEndpoint }) => {
 const ArticleEditor = ({ valuRu, valueEn, onChangeRu, onChangeEn, onClose, uploadImageEndpoint = '/manuals/upload-image' }) => {
   // { html, onSave(html) } while the "insert/edit HTML" modal is open, else null.
   const [htmlModal, setHtmlModal] = useState(null)
+  const [linkModal, setLinkModal] = useState(null)
   const openHtmlModal = useCallback((info) => setHtmlModal(info), [])
 
   const editorRu = useEditor({
@@ -132,8 +195,10 @@ const ArticleEditor = ({ valuRu, valueEn, onChangeRu, onChangeEn, onClose, uploa
       Link.configure({ openOnClick: false }),
       Image.configure({ inline: false }),
       Placeholder.configure({ placeholder: 'Напишите статью на русском...' }),
+      ...createTableExtensions(),
       RawHtmlBlock.configure({ onEdit: openHtmlModal }),
     ],
+    editorProps: createRichEditorProps(),
     content: valuRu || '',
     onUpdate: ({ editor }) => onChangeRu(inlineRawHtmlBlocks(editor.getHTML())),
   })
@@ -147,8 +212,10 @@ const ArticleEditor = ({ valuRu, valueEn, onChangeRu, onChangeEn, onClose, uploa
       Link.configure({ openOnClick: false }),
       Image.configure({ inline: false }),
       Placeholder.configure({ placeholder: 'Write the article in English...' }),
+      ...createTableExtensions(),
       RawHtmlBlock.configure({ onEdit: openHtmlModal }),
     ],
+    editorProps: createRichEditorProps(),
     content: valueEn || '',
     onUpdate: ({ editor }) => onChangeEn(inlineRawHtmlBlocks(editor.getHTML())),
   })
@@ -157,6 +224,15 @@ const ArticleEditor = ({ valuRu, valueEn, onChangeRu, onChangeEn, onClose, uploa
     html: '',
     onSave: (html) => editor.chain().focus().insertContent({ type: 'rawHtmlBlock', attrs: { html } }).run()
   })
+
+  const openLinkModalFor = (targetEditor) => () => {
+    if (!targetEditor) return
+    setLinkModal({
+      editor: targetEditor,
+      initialUrl: getSelectionLinkHref(targetEditor),
+      hasLink: selectionHasLink(targetEditor)
+    })
+  }
 
   return (
     <div style={{
@@ -203,7 +279,7 @@ const ArticleEditor = ({ valuRu, valueEn, onChangeRu, onChangeEn, onClose, uploa
             <div style={{ padding: '10px 16px', backgroundColor: '#fef3c7', borderBottom: '1px solid #fde68a', fontSize: '0.8rem', fontWeight: '700', color: '#92400e' }}>
               🇷🇺 Русский
             </div>
-            <MenuBar editor={editorRu} onInsertHtml={insertHtml(editorRu)} uploadImageEndpoint={uploadImageEndpoint} />
+            <MenuBar editor={editorRu} onInsertHtml={insertHtml(editorRu)} onOpenLinkModal={openLinkModalFor(editorRu)} uploadImageEndpoint={uploadImageEndpoint} />
             <div style={{ flex: 1, overflowY: 'auto', padding: '24px 32px' }}>
               <EditorContent editor={editorRu} style={{ minHeight: '100%', outline: 'none' }} />
             </div>
@@ -213,13 +289,30 @@ const ArticleEditor = ({ valuRu, valueEn, onChangeRu, onChangeEn, onClose, uploa
             <div style={{ padding: '10px 16px', backgroundColor: '#dbeafe', borderBottom: '1px solid #bfdbfe', fontSize: '0.8rem', fontWeight: '700', color: '#1e40af' }}>
               🇬🇧 English
             </div>
-            <MenuBar editor={editorEn} onInsertHtml={insertHtml(editorEn)} uploadImageEndpoint={uploadImageEndpoint} />
+            <MenuBar editor={editorEn} onInsertHtml={insertHtml(editorEn)} onOpenLinkModal={openLinkModalFor(editorEn)} uploadImageEndpoint={uploadImageEndpoint} />
             <div style={{ flex: 1, overflowY: 'auto', padding: '24px 32px' }}>
               <EditorContent editor={editorEn} style={{ minHeight: '100%', outline: 'none' }} />
             </div>
           </div>
         </div>
       </div>
+
+      {linkModal && (
+        <LinkModal
+          initialUrl={linkModal.initialUrl}
+          hasLink={linkModal.hasLink}
+          onCancel={() => setLinkModal(null)}
+          onSave={(url) => {
+            applyEditorLink(linkModal.editor, url)
+            setLinkModal(null)
+          }}
+          onRemove={() => {
+            removeEditorLink(linkModal.editor)
+            setLinkModal(null)
+            toast.success('Ссылка убрана с текста')
+          }}
+        />
+      )}
 
       {htmlModal && (
         <HtmlModal
@@ -278,6 +371,7 @@ const ArticleEditor = ({ valuRu, valueEn, onChangeRu, onChangeEn, onClose, uploa
         }
         .raw-html-block__preview { pointer-events: none; }
         .raw-html-block__empty { color: #9ca3af; font-size: 0.85rem; font-style: italic; }
+        ${EDITOR_TABLE_CSS}
       `}</style>
     </div>
   )

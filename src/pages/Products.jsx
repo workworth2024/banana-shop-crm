@@ -15,6 +15,8 @@ import { useConfirm } from '../components/ConfirmDialog';
 import { ImageUploadInput, MultiImageUploadInput } from '../components/FileUploadInput';
 import DigitalInventoryModal from '../components/DigitalInventoryModal';
 import ProductPositionsModal from '../components/ProductPositionsModal';
+import SeoFieldsSection from '../components/SeoFields/SeoFieldsSection';
+import { emptySeo } from '../components/SeoFields/seoDefaults';
 import toast from 'react-hot-toast';
 import { resolveMediaUrl } from '../utils/mediaUrl';
 
@@ -79,6 +81,7 @@ const Products = () => {
   const [imageFile, setImageFile] = useState(null);
   const [productImages, setProductImages] = useState([]);
   const [geoSearch, setGeoSearch] = useState('');
+  const [slugError, setSlugError] = useState('');
   const { confirm, ConfirmNode } = useConfirm();
   const [columnWidths, setColumnWidths] = useState({
     id: 80,
@@ -314,7 +317,9 @@ const Products = () => {
           : [],
         serviceIds: Array.isArray(product.serviceIds)
           ? product.serviceIds.map(s => (s && s._id) ? s._id : s)
-          : []
+          : [],
+        slug: product.slug || '',
+        seo: product.seo || emptySeo()
       });
       setGeoSearch('');
       const existingImages = Array.isArray(product.path_images) && product.path_images.length
@@ -325,13 +330,14 @@ const Products = () => {
       setEditingProduct(null);
       setProductImages([]);
       setProductForm(activeTab === 'youtube'
-        ? { type: 'item', 'title.ru': '', 'title.en': '', 'desc.ru': '', 'desc.en': '', price: 0, filter_id: '', geos: [], price_tiers: [] }
-        : { type: '', 'title.ru': '', 'title.en': '', 'sub_title.ru': '', 'sub_title.en': '', 'desc.ru': '', 'desc.en': '', price: 0, filter_id: '', geos: [], price_tiers: [], 'payment.ru': '', 'payment.en': '', features: [], templateIds: [], serviceIds: [] }
+        ? { type: 'item', 'title.ru': '', 'title.en': '', 'desc.ru': '', 'desc.en': '', price: 0, filter_id: '', geos: [], price_tiers: [], slug: '', seo: emptySeo() }
+        : { type: '', 'title.ru': '', 'title.en': '', 'sub_title.ru': '', 'sub_title.en': '', 'desc.ru': '', 'desc.en': '', price: 0, filter_id: '', geos: [], price_tiers: [], 'payment.ru': '', 'payment.en': '', features: [], templateIds: [], serviceIds: [], slug: '', seo: emptySeo() }
       );
       setGeoSearch('');
     }
     setImageFile(null);
     setFormStep(0);
+    setSlugError('');
     setShowProductModal(true);
   };
 
@@ -492,6 +498,8 @@ const Products = () => {
     
     const filterId = productForm.filter_id?._id || productForm.filter_id || '';
     formData.append('filter_id', filterId);
+    formData.append('slug', productForm.slug || '');
+    formData.append('seo', JSON.stringify(productForm.seo || emptySeo()));
 
     if (activeTab === 'google-ads') {
       const newFiles = productImages.filter(i => i.isNew).map(i => i.file);
@@ -502,13 +510,19 @@ const Products = () => {
       formData.append('image', imageFile);
     }
 
+    setSlugError('');
     try {
       await saveProduct(formData, activeTab, editingProduct?._id || null);
       toast.success(editingProduct ? 'Товар успешно изменён' : 'Товар успешно добавлен');
       setShowProductModal(false);
       fetchProducts();
     } catch (err) {
-      toast.error(err.message || 'Ошибка сохранения');
+      if (err.status === 409) {
+        setSlugError(err.message);
+        setFormStep(formStepKeys.indexOf('seo'));
+      } else {
+        toast.error(err.message || 'Ошибка сохранения');
+      }
     }
   };
 
@@ -543,13 +557,14 @@ const Products = () => {
 
   const isGoogleAds = activeTab === 'google-ads';
   const formStepKeys = isGoogleAds
-    ? ['basic', 'pricing', 'extra', 'geo', 'image']
-    : ['basic', 'pricing', 'geo', 'image'];
+    ? ['basic', 'pricing', 'extra', 'geo', 'seo', 'image']
+    : ['basic', 'pricing', 'geo', 'seo', 'image'];
   const formStepLabels = {
     basic: 'Основное',
     pricing: 'Цены и фильтр',
     extra: 'Платёжка · особенности · шаблоны',
     geo: 'ГЕО и наличие',
+    seo: 'SEO',
     image: 'Изображение'
   };
   const currentStepKey = formStepKeys[Math.min(formStep, formStepKeys.length - 1)];
@@ -1479,6 +1494,18 @@ const Products = () => {
                 </div>
               </div>
               </>
+              )}
+              {currentStepKey === 'seo' && (
+                <SeoFieldsSection
+                  slug={productForm.slug}
+                  onSlugChange={(v) => setProductForm({ ...productForm, slug: v })}
+                  titleRu={productForm['title.ru']}
+                  titleEn={productForm['title.en']}
+                  seo={productForm.seo}
+                  onSeoChange={(seo) => setProductForm({ ...productForm, seo })}
+                  previewBase={isGoogleAds ? 'banana-traff-shop.com/services/google-ads/product' : 'banana-traff-shop.com/services/youtube/product'}
+                  slugError={slugError}
+                />
               )}
               {currentStepKey === 'image' && (
                 activeTab === 'google-ads' ? (

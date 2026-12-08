@@ -11,6 +11,8 @@ lerna-debug.log*
 node_modules/
 dist
 dist-ssr
+dist-backups
+_archive/
 *.local
 
 # Editor directories and files
@@ -23,3 +25,23 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# AI / Agent configs, rules & skills
+.devin/
+.agents/
+.agent-browser/
+.windsurf/
+.windsurfrules
+.claude/
+.cursor/
+.kiro/
+.zencoder/
+.zenflow/
+for_claude/
+prime/
+Memory_ai/
+AGENTS.md
+AGENTS.local.md
+AGENT.md
+CLAUDE.md
+CLAUDE.local.md

@@ -8,6 +8,7 @@ import {
 } from '../api/orders';
 import { updatePreorderStatus, processPreorderRefund, uploadPreorderFiles, deletePreorderFile } from '../api/preorders';
 import { updateServiceOrderStatus, processServiceOrderRefund, uploadResultFiles, deleteResultFile, downloadCustomerFile } from '../api/serviceOrders';
+import { processWhitePageRefund, resetCustomerWpLimits } from '../api/whitePages';
 import { getOrderHistory, getOrderHistoryFilters } from '../api/orderHistory';
 import { getClients } from '../api/clients';
 import { useConfirm } from '../components/ConfirmDialog';
@@ -42,13 +43,14 @@ const STATUS_META = {
   white_page: {
     'on-generate': { label: 'Генерируется', color: '#f59e0b' },
     completed: { label: 'Готова', color: '#059669' },
-    failed: { label: 'Ошибка', color: '#ef4444' }
+    failed: { label: 'Ошибка', color: '#ef4444' },
+    refunded: { label: 'Возврат', color: '#6366f1' }
   }
 };
 
 function getStatusOptions(type) {
   if (type === 'order') return ['unpaid', 'pending', 'paid', 'delivered', 'waiting_replacement', 'replaced', 'cancelled'];
-  if (type === 'white_page') return ['on-generate', 'completed', 'failed'];
+  if (type === 'white_page') return ['on-generate', 'completed', 'failed', 'refunded'];
   return ['pending', 'in_progress', 'completed', 'cancelled'];
 }
 
@@ -391,6 +393,8 @@ function HistoryEditModal({ record, onClose, onRefresh }) {
   const isService = record.type === 'service_order';
   const isPreorder = record.type === 'preorder';
   const isWhitePage = record.type === 'white_page';
+  const isAmountRefund = isService || isWhitePage;
+  const [resettingWpLimits, setResettingWpLimits] = useState(false);
 
   const [files, setFiles] = useState(isPreorder ? (record.files || []) : (record.resultFiles || []));
   const [customerFiles] = useState(record.customerFiles || []);
@@ -407,7 +411,9 @@ function HistoryEditModal({ record, onClose, onRefresh }) {
   const alreadyRefundedAmount = record.refundedAmount || 0;
   const remainingAmount = parseFloat((totalAmount - alreadyRefundedAmount).toFixed(2));
   const unitPrice = totalQty > 0 ? totalAmount / totalQty : totalAmount;
-  const fullyRefunded = isService ? remainingAmount <= 0 : remainingQty <= 0;
+  const fullyRefunded = isAmountRefund
+    ? (remainingAmount <= 0 || record.displayStatus === 'refunded' || record.refunded === true)
+    : remainingQty <= 0;
 
   useEffect(() => {
     if (!isOrder) return;
@@ -418,7 +424,7 @@ function HistoryEditModal({ record, onClose, onRefresh }) {
   }, [record._id, isOrder]);
 
   useEffect(() => {
-    if (!isService) setRefundQty(Math.min(1, remainingQty) || 0);
+    if (!isAmountRefund) setRefundQty(Math.min(1, remainingQty) || 0);
     else setRefundAmountInput(remainingAmount > 0 ? remainingAmount.toFixed(2) : '');
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -533,7 +539,7 @@ function HistoryEditModal({ record, onClose, onRefresh }) {
 
   const handleRefund = async () => {
     let amountToShow;
-    if (isService) {
+    if (isAmountRefund) {
       const amt = parseFloat(refundAmountInput);
       amountToShow = Number.isFinite(amt) ? amt : 0;
     } else {
@@ -549,6 +555,7 @@ function HistoryEditModal({ record, onClose, onRefresh }) {
     try {
       if (record.type === 'order') await processRefund(record._id, refundQty);
       else if (record.type === 'preorder') await processPreorderRefund(record._id, refundQty);
+      else if (record.type === 'white_page') await processWhitePageRefund(record._id, parseFloat(refundAmountInput));
       else await processServiceOrderRefund(record._id, parseFloat(refundAmountInput));
       toast.success('Возврат выполнен');
       onRefresh();
@@ -557,6 +564,20 @@ function HistoryEditModal({ record, onClose, onRefresh }) {
       toast.error(e.message || 'Ошибка');
     } finally {
       setRefunding(false);
+    }
+  };
+
+  const handleResetWpLimits = async () => {
+    const cid = record.customerId || record.customer?._id;
+    if (!cid) return;
+    setResettingWpLimits(true);
+    try {
+      await resetCustomerWpLimits(cid);
+      toast.success('Лимиты генерации White Pages для клиента сброшены');
+    } catch (e) {
+      toast.error(e.message || 'Ошибка сброса лимитов');
+    } finally {
+      setResettingWpLimits(false);
     }
   };
 
@@ -606,7 +627,20 @@ function HistoryEditModal({ record, onClose, onRefresh }) {
         <div style={{ borderTop: '1px solid #e5e7eb', paddingTop: '1.25rem', marginBottom: '1.25rem' }}>
           <div style={{ fontSize: '0.82rem', fontWeight: '700', color: '#6b7280', marginBottom: '0.6rem', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Статус</div>
           {isWhitePage ? (
-            <StatusBadge status={record.displayStatus} type={record.type} />
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.75rem', flexWrap: 'wrap' }}>
+              <StatusBadge status={record.displayStatus} type={record.type} />
+              {(record.customerId || record.customer?._id) && (
+                <button
+                  type="button"
+                  onClick={handleResetWpLimits}
+                  disabled={resettingWpLimits}
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem', padding: '0.45rem 0.85rem', borderRadius: '8px', border: '1.5px solid #0ea5e9', background: '#f0f9ff', color: '#0369a1', fontWeight: 700, fontSize: '0.8rem', cursor: resettingWpLimits ? 'not-allowed' : 'pointer' }}
+                >
+                  <RefreshCw size={13} />
+                  {resettingWpLimits ? 'Сброс...' : 'Сбросить лимиты WP клиента'}
+                </button>
+              )}
+            </div>
           ) : (
             <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
               <select value={status} onChange={e => setStatus(e.target.value)} style={{ flex: 1, padding: '0.55rem 0.75rem', borderRadius: '8px', border: '1.5px solid #e5e7eb', background: 'white', color: 'var(--text-main)', fontSize: '0.875rem', outline: 'none' }}>
@@ -725,19 +759,18 @@ function HistoryEditModal({ record, onClose, onRefresh }) {
           </div>
         )}
 
-        {!isWhitePage && (
         <div style={{ borderTop: '1px solid #e5e7eb', paddingTop: '1.25rem' }}>
           <div style={{ fontSize: '0.82rem', fontWeight: '700', color: '#6b7280', marginBottom: '0.6rem', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Возврат средств</div>
 
           {alreadyRefundedAmount > 0 && (
             <div style={{ fontSize: '0.8rem', color: '#6b7280', marginBottom: '0.6rem', background: '#f9fafb', border: '1px solid #e5e7eb', borderRadius: '8px', padding: '0.5rem 0.75rem' }}>
-              Возвращено: ${alreadyRefundedAmount.toFixed(2)}{!isService && ` (${alreadyRefundedQty}/${totalQty} шт.)`}
+              Возвращено: ${alreadyRefundedAmount.toFixed(2)}{!isAmountRefund && ` (${alreadyRefundedQty}/${totalQty} шт.)`}
             </div>
           )}
 
           {fullyRefunded ? (
-            <div style={{ fontSize: '0.85rem', color: '#ef4444', fontWeight: '600' }}>Возврат оформлен полностью</div>
-          ) : isService ? (
+            <div style={{ fontSize: '0.85rem', color: '#6366f1', fontWeight: '600' }}>Возврат оформлен полностью</div>
+          ) : isAmountRefund ? (
             <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
               <input
                 type="number" min="0.01" max={remainingAmount} step="0.01"
@@ -765,7 +798,6 @@ function HistoryEditModal({ record, onClose, onRefresh }) {
             </div>
           )}
         </div>
-        )}
       </div>
     </div>
   );

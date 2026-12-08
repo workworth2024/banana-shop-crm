@@ -10,7 +10,9 @@ const buildQs = (params) => {
 
 const dashboardApi = {
   get: (params = {}) => api.get(`/admin/dashboard${buildQs(params)}`),
-  top: (kind, params = {}) => api.get(`/admin/dashboard/top/${kind}${buildQs(params)}`)
+  top: (kind, params = {}) => api.get(`/admin/dashboard/top/${kind}${buildQs(params)}`),
+  saveBunnyKey: (apiKey, params = {}) => api.post(`/admin/dashboard/bunny-key${buildQs(params)}`, { apiKey }),
+  removeBunnyKey: (params = {}) => api.delete(`/admin/dashboard/bunny-key${buildQs(params)}`)
 };
 
 export default dashboardApi;

@@ -41,6 +41,7 @@ const supportApi = {
   close: (id) => api.post(`/support/tickets/${id}/close`, {}),
   reopen: (id) => api.post(`/support/tickets/${id}/reopen`, {}),
   markRead: (id) => api.post(`/support/tickets/${id}/read`, {}),
+  markUnread: (id) => api.post(`/support/tickets/${id}/unread`, {}),
   stats: () => api.get('/support/stats')
 };
 

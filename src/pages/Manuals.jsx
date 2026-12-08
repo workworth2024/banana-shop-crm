@@ -11,6 +11,8 @@ import { useAuthStore } from '../stores/authStore';
 import ArticleEditor from '../components/ArticleEditor';
 import { useConfirm } from '../components/ConfirmDialog';
 import { FileUploadInput } from '../components/FileUploadInput';
+import SeoFieldsSection from '../components/SeoFields/SeoFieldsSection';
+import { emptySeo } from '../components/SeoFields/seoDefaults';
 import toast from 'react-hot-toast';
 import { resolveMediaUrl } from '../utils/mediaUrl';
 
@@ -45,6 +47,7 @@ const Manuals = () => {
   const [uploadProgress, setUploadProgress] = useState(null);
   const [articleContentRu, setArticleContentRu] = useState('');
   const [articleContentEn, setArticleContentEn] = useState('');
+  const [slugError, setSlugError] = useState('');
   const { confirm, ConfirmNode } = useConfirm();
 
   const [columnWidths, setColumnWidths] = useState({
@@ -171,18 +174,21 @@ const Manuals = () => {
         link: manual.link,
         filter_id: manual.filter_id,
         tag_ids: manualTagIds(manual),
-        path_to_file: manual.path_to_file
+        path_to_file: manual.path_to_file,
+        slug: manual.slug || '',
+        seo: manual.seo || emptySeo()
       });
       setArticleContentRu(manual.content?.ru || '');
       setArticleContentEn(manual.content?.en || '');
     } else {
       setEditingManual(null);
-      setManualForm({ 'title.ru': '', 'title.en': '', 'desc.ru': '', 'desc.en': '', link: '', filter_id: '', tag_ids: [] });
+      setManualForm({ 'title.ru': '', 'title.en': '', 'desc.ru': '', 'desc.en': '', link: '', filter_id: '', tag_ids: [], slug: '', seo: emptySeo() });
       setArticleContentRu('');
       setArticleContentEn('');
     }
     setManualFile(null);
     setManualFileRemoved(false);
+    setSlugError('');
     setShowManualModal(true);
   };
 
@@ -220,6 +226,8 @@ const Manuals = () => {
     formData.append('filter_id', filterId);
 
     formData.append('tag_ids', JSON.stringify(manualForm.tag_ids || []));
+    formData.append('slug', manualForm.slug || '');
+    formData.append('seo', JSON.stringify(manualForm.seo || emptySeo()));
 
     if (manualFile) {
       formData.append('file', manualFile);
@@ -230,6 +238,7 @@ const Manuals = () => {
     const isEdit = !!editingManual;
     const url = `${import.meta.env.VITE_API_URL}/${isEdit ? `manuals/${editingManual._id}` : 'manuals'}`;
 
+    setSlugError('');
     try {
       setUploadProgress(manualFile ? 0 : null);
       await new Promise((resolve, reject) => {
@@ -241,7 +250,14 @@ const Manuals = () => {
             if (ev.lengthComputable) setUploadProgress(Math.round((ev.loaded / ev.total) * 100));
           };
         }
-        xhr.onload = () => xhr.status < 300 ? resolve() : reject(new Error(xhr.responseText));
+        xhr.onload = () => {
+          if (xhr.status < 300) return resolve();
+          let message = xhr.responseText;
+          try { message = JSON.parse(xhr.responseText)?.message || message; } catch { /* non-JSON error body */ }
+          const error = new Error(message);
+          error.status = xhr.status;
+          reject(error);
+        };
         xhr.onerror = () => reject(new Error('Ошибка сети'));
         xhr.send(formData);
       });
@@ -251,7 +267,11 @@ const Manuals = () => {
       toast.success(isEdit ? 'Мануал успешно изменён' : 'Мануал успешно добавлен');
     } catch (err) {
       setUploadProgress(null);
-      toast.error(err.message || 'Ошибка сохранения');
+      if (err.status === 409) {
+        setSlugError(err.message);
+      } else {
+        toast.error(err.message || 'Ошибка сохранения');
+      }
     }
   };
 
@@ -530,6 +550,16 @@ const Manuals = () => {
                 onRemoveCurrent={() => setManualFileRemoved(true)}
                 uploadProgress={uploadProgress}
                 label="Файл (PDF, ZIP и др.)"
+              />
+              <SeoFieldsSection
+                slug={manualForm.slug}
+                onSlugChange={(v) => setManualForm({ ...manualForm, slug: v })}
+                titleRu={manualForm['title.ru']}
+                titleEn={manualForm['title.en']}
+                seo={manualForm.seo}
+                onSeoChange={(seo) => setManualForm({ ...manualForm, seo })}
+                previewBase="banana-traff-shop.com/free-manuals"
+                slugError={slugError}
               />
               <div style={{ display: 'flex', gap: '1rem', marginTop: '1rem' }}>
                 <button type="button" onClick={() => setShowManualModal(false)} style={{ flex: 1, backgroundColor: '#f3f4f6', color: '#4b5563' }}>Отмена</button>

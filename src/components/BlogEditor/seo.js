@@ -8,9 +8,8 @@ export const countWords = (html = '') => {
   return text ? text.split(/\s+/).filter(Boolean).length : 0;
 };
 
-export const countHeadings = (html = '', level = 2) => {
-  const re = new RegExp(`<h${level}[\\s>]`, 'gi');
-  return (html.match(re) || []).length;
+export const countHeadings = (html = '') => {
+  return (html.match(/<h[12][\s>]/gi) || []).length;
 };
 
 export const countInternalLinks = (html = '') => {

@@ -186,11 +186,42 @@ function BlogEditor({ postId, initialLang, onClose, onSaved }) {
   }
 
   const handleTeletypeImported = (draft) => {
+    let matchedTagIds = form.tag_ids
+    if (Array.isArray(draft.tagNames) && draft.tagNames.length > 0 && tags.length > 0) {
+      const wanted = new Set(draft.tagNames.map((n) => n.toLowerCase()))
+      const found = tags
+        .filter((tg) => (
+          wanted.has(String(tg.name?.ru || '').toLowerCase()) ||
+          wanted.has(String(tg.name?.en || '').toLowerCase()) ||
+          wanted.has(String(tg.slug || '').toLowerCase())
+        ))
+        .map((tg) => String(tg._id))
+      if (found.length > 0) {
+        matchedTagIds = [...new Set([...(form.tag_ids || []), ...found])]
+      }
+    }
+
+    let nextPublishedAt = form.publishedAt
+    if (draft.publishedAt) {
+      const parsedDate = new Date(draft.publishedAt)
+      if (!Number.isNaN(parsedDate.getTime())) {
+        nextPublishedAt = toDatetimeLocal(parsedDate.toISOString())
+      }
+    }
+
     setForm({
       title: draft.title || form.title,
-      slug: !editingPost ? slugify(draft.title || form.title) : form.slug,
+      slug: !editingPost ? (slugify(draft.slug) || slugify(draft.title || form.title)) : (draft.slug ? slugify(draft.slug) : form.slug),
       excerpt: draft.excerpt || form.excerpt,
-      metaDescription: draft.metaDescription || form.metaDescription
+      authorName: draft.authorName || form.authorName,
+      tag_ids: matchedTagIds,
+      metaTitle: draft.metaTitle || form.metaTitle,
+      metaDescription: draft.metaDescription || form.metaDescription,
+      metaKeywords: draft.metaKeywords || form.metaKeywords,
+      noindex: draft.noindex !== undefined ? draft.noindex : form.noindex,
+      pinned: draft.pinned !== undefined ? draft.pinned : form.pinned,
+      status: draft.status || form.status,
+      publishedAt: nextPublishedAt
     })
     setHtml((prev) => ({ ...prev, [activeLang]: draft.html || prev[activeLang] }))
     if (draft.cover) setCoverState({ file: null, removed: false, url: draft.cover })
@@ -241,7 +272,7 @@ function BlogEditor({ postId, initialLang, onClose, onSaved }) {
             onClick={() => setTeletypeModalOpen(true)}
             style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', backgroundColor: '#f3f4f6', color: '#374151' }}
           >
-            <FileDown size={16} /> Импорт из Teletype
+            <FileDown size={16} /> Импорт (Teletype / .md)
           </button>
           <button
             type="button"

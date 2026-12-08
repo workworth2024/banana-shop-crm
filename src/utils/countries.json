@@ -125,5 +125,6 @@
   {"code": "AM", "name": "Armenia", "ruName": "Армения"},
   {"code": "AZ", "name": "Azerbaijan", "ruName": "Азербайджан"},
   {"code": "AU", "name": "Australia", "ruName": "Австралия"},
-  {"code": "NZ", "name": "New Zealand", "ruName": "Новая Зеландия"}
+  {"code": "NZ", "name": "New Zealand", "ruName": "Новая Зеландия"},
+  {"code": "ZA", "name": "South Africa", "ruName": "Южная Африка"}
 ]
